@@ -1,1 +1,38 @@
+name: Build Seengreat HUB75 S3
 
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this branch (holds platformio_override.ini)
+        uses: actions/checkout@v4
+        with:
+          path: cfg
+      - name: Checkout WLED 16_x
+        uses: actions/checkout@v4
+        with:
+          ref: 16_x
+          path: wled
+      - name: Apply override
+        run: cp cfg/platformio_override.ini wled/platformio_override.ini
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build
+        working-directory: wled
+        run: |
+          pip install -r requirements.txt
+          npm ci
+          pio run -e seengreat_matrix_s3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seengreat-hub75-s3-firmware
+          path: |
+            wled/build_output/firmware/*.bin
+            wled/.pio/build/seengreat_matrix_s3/firmware.bin
