@@ -14,6 +14,7 @@ jobs:
       - name: Checkout WLED 16_x
         uses: actions/checkout@v4
         with:
+          repository: wled/WLED
           ref: 16_x
           path: wled
       - name: Apply override
@@ -23,16 +24,27 @@ jobs:
           python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: wled/.nvmrc
       - name: Build
         working-directory: wled
         run: |
           pip install -r requirements.txt
           npm ci
           pio run -e seengreat_matrix_s3
+      - name: Make single flashable image
+        working-directory: wled
+        run: |
+          B=.pio/build/seengreat_matrix_s3
+          BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
+          ls -l $B/*.bin "$BOOT_APP0"
+          python -m esptool --chip esp32s3 merge_bin -o $B/seengreat_factory.bin \
+            --flash_mode dio --flash_size 16MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin \
+            0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
       - uses: actions/upload-artifact@v4
         with:
           name: seengreat-hub75-s3-firmware
           path: |
             wled/build_output/firmware/*.bin
+            wled/.pio/build/seengreat_matrix_s3/seengreat_factory.bin
             wled/.pio/build/seengreat_matrix_s3/firmware.bin
