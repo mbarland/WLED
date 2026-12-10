@@ -34,6 +34,7 @@ jobs:
       - name: Make single flashable image
         working-directory: wled
         run: |
+          pip install esptool
           B=.pio/build/seengreat_matrix_s3
           BOOT_APP0=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
           ls -l $B/*.bin "$BOOT_APP0"
