@@ -2,6 +2,11 @@ name: Build Seengreat HUB75 S3
 
 on:
   workflow_dispatch:
+    inputs:
+      pixel_base:
+        description: 'Quarter-scan pixel base for 16px-high panels (try 8, then 4, 16, or 32 = stock WLED)'
+        default: '8'
+        required: true
 
 jobs:
   build:
@@ -19,6 +24,12 @@ jobs:
           path: wled
       - name: Apply override
         run: cp cfg/platformio_override.ini wled/platformio_override.ini
+      - name: Patch quarter-scan pixel base
+        working-directory: wled
+        run: |
+          grep -n "setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH)" wled00/bus_manager.cpp
+          sed -i 's/setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH);/setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH, ${{ github.event.inputs.pixel_base }});/' wled00/bus_manager.cpp
+          grep -n "setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH" wled00/bus_manager.cpp
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
