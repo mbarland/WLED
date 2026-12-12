@@ -9,6 +9,10 @@ on:
         required: true
       raw_test:
         description: 'Mapping test build: allow HUB75 height 8 in the settings page (true/false)'
+        default: 'false'
+        required: true
+      custom_map:
+        description: 'Use the measured pixel mapping for the P10-3535-32x16-4S-V2.0 panel (true/false)'
         default: 'true'
         required: true
 
@@ -41,6 +45,56 @@ jobs:
           grep -n "LC.min = 16;" wled00/data/settings_leds.htm
           sed -i 's/LC.min = 16;/LC.min = 8;/' wled00/data/settings_leds.htm
           grep -n "LC.min = 8;" wled00/data/settings_leds.htm
+      - name: Apply custom P10 4S pixel mapping
+        if: ${{ github.event.inputs.custom_map == 'true' }}
+        working-directory: wled
+        run: |
+          python3 - wled00/bus_manager.cpp <<'PYEOF'
+          #!/usr/bin/env python3
+          """Patch WLED bus_manager.cpp: custom pixel mapping for a P10-3535-32x16-4S-V2.0 panel
+          (measured by hand on a Seengreat HUB75 S3 board). Usage: hub75_p10_4s_map.py <path/to/bus_manager.cpp>"""
+          import sys
+          p = sys.argv[1]
+          s = open(p).read()
+
+          helper = '''
+          // Custom mapping for P10-3535-32x16-4S-V2.0 (measured). Logical (x,y): x=0 left..31, y=0 top..15 as mounted.
+          // Strip (bx,by) is the 64x8 DMA buffer: by 0..3 = RGB1 address 0..3, by 4..7 = RGB2 address 0..3.
+          static inline void IRAM_ATTR hub75Map4S_P10_32x16(int x, int y, int &bx, int &by) {
+            const int a    = 3 - (y & 3);                 // scan address
+            const int kpar = ((y >> 2) & 1) ? 0 : 1;      // 8-px block parity within the strip row
+            const int cb   = (31 - x) >> 3;               // 8-px column block, counted from the right
+            const int i    = (31 - x) & 7;                // pixel within block, counted from the right
+            bx = 16 * cb + 8 * kpar + i;
+            by = a + ((y < 8) ? 4 : 0);
+          }
+
+          void IRAM_ATTR BusHub75Matrix::setPixelColor(unsigned pix, uint32_t c) {'''
+          old = 'void IRAM_ATTR BusHub75Matrix::setPixelColor(unsigned pix, uint32_t c) {'
+          assert s.count(old) == 1, "setPixelColor signature not found exactly once"
+          s = s.replace(old, helper.lstrip('\n') if False else helper, 1)
+
+          old1 = '      virtualDisp->drawPixelRGB888(int16_t(x), int16_t(y), r, g, b);'
+          new1 = '''      if (_isQuadScan && _panelWidth == 32 && virtualDisp->height() == 16) {
+                  int bx, by; hub75Map4S_P10_32x16(x, y, bx, by);
+                  display->drawPixelRGB888(int16_t(bx), int16_t(by), r, g, b);
+                } else
+                virtualDisp->drawPixelRGB888(int16_t(x), int16_t(y), r, g, b);'''
+          assert s.count(old1) == 1, "setPixelColor virtual draw not found exactly once"
+          s = s.replace(old1, new1, 1)
+
+          old2 = '        if (_isVirtual) virtualDisp->drawPixelRGB888(int16_t(x), int16_t(y), c.r, c.g, c.b);'
+          new2 = '''        if (_isQuadScan && _isVirtual && _panelWidth == 32 && height == 16) {
+                    int bx, by; hub75Map4S_P10_32x16(x, y, bx, by);
+                    display->drawPixelRGB888(int16_t(bx), int16_t(by), c.r, c.g, c.b);
+                  }
+                  else if (_isVirtual) virtualDisp->drawPixelRGB888(int16_t(x), int16_t(y), c.r, c.g, c.b);'''
+          assert s.count(old2) == 1, "show() virtual draw not found exactly once"
+          s = s.replace(old2, new2, 1)
+          open(p, 'w').write(s)
+          print("patched", p)
+          PYEOF
+          grep -n "hub75Map4S_P10_32x16" wled00/bus_manager.cpp
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
