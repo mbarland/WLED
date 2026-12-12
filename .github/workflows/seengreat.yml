@@ -5,7 +5,11 @@ on:
     inputs:
       pixel_base:
         description: 'Quarter-scan pixel base for 16px-high panels (try 8, then 4, 16, or 32 = stock WLED)'
-        default: '8'
+        default: '32'
+        required: true
+      raw_test:
+        description: 'Mapping test build: allow HUB75 height 8 in the settings page (true/false)'
+        default: 'true'
         required: true
 
 jobs:
@@ -30,6 +34,13 @@ jobs:
           grep -n "setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH)" wled00/bus_manager.cpp
           sed -i 's/setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH);/setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH, ${{ github.event.inputs.pixel_base }});/' wled00/bus_manager.cpp
           grep -n "setPhysicalPanelScanRate(FOUR_SCAN_16PX_HIGH" wled00/bus_manager.cpp
+      - name: Allow height 8 in settings (mapping test)
+        if: ${{ github.event.inputs.raw_test == 'true' }}
+        working-directory: wled
+        run: |
+          grep -n "LC.min = 16;" wled00/data/settings_leds.htm
+          sed -i 's/LC.min = 16;/LC.min = 8;/' wled00/data/settings_leds.htm
+          grep -n "LC.min = 8;" wled00/data/settings_leds.htm
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
